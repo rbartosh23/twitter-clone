@@ -1,5 +1,6 @@
 """Server setup is supplied. Add your routes inside create_app."""
 from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime
 from pathlib import Path
 import sqlite3
 from fastapi import FastAPI, Request
@@ -39,9 +40,45 @@ def create_app(database_path="social.db"):
     def health():
         return {"status": "ready"}
 
-    # Add the five HTML routes here, before return app.
-    # Use connect(request) whenever a route needs the database.
-    # Use templates.TemplateResponse to render your HTML files.
+    # Home page: show every message with its author, newest first.
+    @app.get("/")
+    def home(request: Request):
+        with connect(request) as db:
+            rows = db.execute("""
+                SELECT messages.id, messages.message, messages.created_at,
+                       users.username, users.age
+                FROM messages
+                JOIN users ON messages.sender_id = users.id
+                ORDER BY messages.created_at DESC, messages.id DESC
+            """).fetchall()
+
+        # Turn each row into a dictionary and add an easy-to-read time.
+        messages = []
+        for row in rows:
+            message = dict(row)
+            when = datetime.fromisoformat(str(message["created_at"]))
+            message["readable_time"] = when.strftime("%B %d, %Y at %I:%M %p")
+            messages.append(message)
+
+        return templates.TemplateResponse(
+            request, "index.html", {"messages": messages}
+        )
+
+    @app.get("/login")
+    def login(request: Request):
+        return templates.TemplateResponse(request, "login.html")
+
+    @app.get("/logout")
+    def logout(request: Request):
+        return templates.TemplateResponse(request, "logout.html")
+
+    @app.get("/create_message")
+    def create_message(request: Request):
+        return templates.TemplateResponse(request, "create_message.html")
+
+    @app.get("/create_user")
+    def create_user(request: Request):
+        return templates.TemplateResponse(request, "create_user.html")
 
     return app
 

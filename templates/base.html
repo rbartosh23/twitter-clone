@@ -4,10 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}My community{% endblock %}</title>
-  <!-- Link your stylesheet here. -->
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <!-- Add your shared h1 and navigation menu here. -->
+  <h1>Campus Board</h1>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/login">Log in</a>
+    <a href="/logout">Log out</a>
+    <a href="/create_message">New message</a>
+    <a href="/create_user">Create account</a>
+  </nav>
   {% block content %}{% endblock %}
 </body>
 </html>
