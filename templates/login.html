@@ -2,5 +2,18 @@
 
 {% block content %}
 <h2>Log in</h2>
-<p>Coming soon.</p>
+
+{% if just_created %}
+<p>Your account is ready. Log in below.</p>
+{% endif %}
+
+{% if bad_credentials %}
+<p class="error">Login failed. The username or password is wrong.</p>
+{% endif %}
+
+<form action="/login" method="post">
+  <p><label>Username <input name="username" required></label></p>
+  <p><label>Password <input name="password" type="password" required></label></p>
+  <button type="submit">Log in</button>
+</form>
 {% endblock %}

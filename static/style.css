@@ -15,3 +15,7 @@ article {
   padding: 12px;
   margin-bottom: 12px;
 }
+
+.error {
+  color: #b00020;
+}

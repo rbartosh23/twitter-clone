@@ -1,7 +1,16 @@
 {% extends "base.html" %}
- 
+
 {% block content %}
 <h2>Create account</h2>
-<p>Coming soon.</p>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+<form action="/create_user" method="post">
+  <p><label>Username <input name="username" value="{{ username or '' }}" required></label></p>
+  <p><label>Password <input name="password" type="password" required></label></p>
+  <p><label>Type the password again <input name="confirm" type="password" required></label></p>
+  <button type="submit">Create account</button>
+</form>
 {% endblock %}
- 

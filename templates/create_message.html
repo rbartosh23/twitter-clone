@@ -1,7 +1,18 @@
 {% extends "base.html" %}
- 
+
 {% block content %}
 <h2>New message</h2>
-<p>Coming soon.</p>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+{% if current_user %}
+<form action="/create_message" method="post">
+  <p><label>Message<br><textarea name="message" rows="4" cols="50" required></textarea></label></p>
+  <button type="submit">Post</button>
+</form>
+{% else %}
+<p>Please <a href="/login">log in</a> to post a message.</p>
+{% endif %}
 {% endblock %}
- 

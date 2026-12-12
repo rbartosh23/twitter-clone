@@ -7,7 +7,9 @@
 {% for message in messages %}
 <article data-message-id="{{ message['id'] }}">
     <p>{{ message['message'] }}</p>
-    <p>{{ message['username'] }}, age {{ message['age'] }}</p>
+    <p>
+      {{ message['username'] }}{% if message['age'] %}, age {{ message['age'] }}{% endif %}
+    </p>
     <time datetime="{{ message['created_at'] }}">{{ message['readable_time'] }}</time>
 </article>
 {% endfor %}
