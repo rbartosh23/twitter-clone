@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% if person %}
+<h2>{{ person['username'] }}</h2>
+
+{% if description %}
+    <p>{{ description }}</p>
+{% else %}
+    <p>No description yet.</p>
+{% endif %}
+
+{% if is_owner %}
+<form action="/profile/{{ person['id'] }}" method="post">
+    <p><label>About you<br>
+    <textarea name="description" rows="3" cols="50">{{ description }}</textarea>
+    </label></p>
+    <button type="submit">Save description</button>
+</form>
+{% endif %}
+
+<h3>Recent posts</h3>
+{% for message in messages %}
+<article data-message-id="{{ message['id'] }}">
+    <p>{{ message['message'] }}</p>
+    <p>{{ message['username'] }}{% if message['age'] %}, age {{ message['age'] }}{% endif %}</p>
+    <time datetime="{{ message['created_at'] }}">{{ message['readable_time'] }}</time>
+    {% if message['edited'] %}<span>(edited)</span>{% endif %}
+</article>
+{% else %}
+<p>No posts yet.</p>
+{% endfor %}
+{% else %}
+<h2>Profile</h2>
+<p class="error">{{ error or "That member doesn't exist." }}</p>
+{% endif %}
+{% endblock %}

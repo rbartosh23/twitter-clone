@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Edit post</h2>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+{% if post %}
+<form action="/edit_message/{{ post['id'] }}" method="post">
+  <p><textarea name="message" rows="4" cols="50" required>{{ post['message'] }}</textarea></p>
+  <button type="submit">Save changes</button>
+</form>
+{% endif %}
+{% endblock %}

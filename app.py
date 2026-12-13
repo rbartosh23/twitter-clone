@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 @contextmanager
 def connect(request):
-    """Use with connect(request) as db to save changes and close the connection."""
+    
     connection = sqlite3.connect(request.app.state.database_path)
     connection.row_factory = sqlite3.Row
     try:
@@ -26,8 +26,7 @@ def connect(request):
 
 
 def create_app(database_path="social.db"):
-    # Initialization waits until the server or TestClient starts this app.
-    # Importing this module does not open the normal database.
+
     @asynccontextmanager
     async def lifespan(app):
         initialize_database(app.state.database_path)
@@ -38,9 +37,7 @@ def create_app(database_path="social.db"):
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
 
-    # Signed-in visitors. Each key is a random token kept in the browser's
-    # "session" cookie, and each value is that member's user id.
-    # It lives inside create_app so every test app gets its own empty one.
+
     sessions = {}
 
     def current_user(request):
@@ -63,33 +60,174 @@ def create_app(database_path="social.db"):
             request, name, context, status_code=status_code
         )
 
-    @app.get("/health")
-    def health():
-        return {"status": "ready"}
-
-    # Home page: show every message with its author, newest first.
-    @app.get("/")
-    def home(request: Request):
-        with connect(request) as db:
-            rows = db.execute("""
-                SELECT messages.id, messages.message, messages.created_at,
-                       users.username, users.age
-                FROM messages
-                JOIN users ON messages.sender_id = users.id
-                ORDER BY messages.created_at DESC, messages.id DESC
-            """).fetchall()
-
-        # Turn each row into a dictionary and add an easy-to-read time.
+    def add_readable_times(rows):
         messages = []
         for row in rows:
             message = dict(row)
             when = datetime.fromisoformat(str(message["created_at"]))
             message["readable_time"] = when.strftime("%B %d, %Y at %I:%M %p")
             messages.append(message)
+        return messages
 
-        return render(request, "index.html", {"messages": messages})
+    @app.get("/health")
+    def health():
+        return {"status": "ready"}
 
-    # ---------- Sign up ----------
+    # Home page
+    @app.get("/")
+    def home(request: Request):
+        per_page = 50
+
+        page_text = request.query_params.get("page", "1")
+        if page_text.isdigit() and int(page_text) >= 1:
+            page = int(page_text)
+        else:
+            page = 1
+
+        offset = (page - 1) * per_page
+
+        with connect(request) as db:
+            rows = db.execute("""
+                SELECT messages.id, messages.message, messages.created_at,
+                    messages.edited, users.id AS user_id, users.username, users.age
+                FROM messages
+                JOIN users ON messages.sender_id = users.id
+                ORDER BY messages.created_at DESC, messages.id DESC
+                LIMIT ? OFFSET ?
+            """, [per_page, offset]).fetchall()
+            total = db.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+
+        messages = add_readable_times(rows)
+        return render(request, "index.html", {
+            "messages": messages,
+            "page": page,
+            "has_previous": page > 1,
+            "has_next": offset + per_page < total,
+        })
+
+    # Search
+    @app.get("/search")
+    def search(request: Request):
+        query = request.query_params.get("q", "").strip()
+
+        messages = []
+        if query:
+            pattern = "%" + query + "%"
+            with connect(request) as db:
+                rows = db.execute("""
+                    SELECT messages.id, messages.message, messages.created_at,
+                        messages.edited, users.id AS user_id, users.username, users.age
+                    FROM messages
+                    JOIN users ON messages.sender_id = users.id
+                    WHERE messages.message LIKE ?
+                    ORDER BY messages.created_at DESC, messages.id DESC
+                """, [pattern]).fetchall()
+            messages = add_readable_times(rows)
+
+        return render(request, "search.html", {"query": query, "messages": messages})
+   
+    # Profiles
+    @app.get("/profile/{user_id}")
+    def profile(request: Request, user_id: int):
+        with connect(request) as db:
+            person = db.execute(
+                "SELECT id, username FROM users WHERE id = ?", [user_id]
+            ).fetchone()
+            if person is None:
+                return render(request, "profile.html", {"person": None}, status_code=404)
+
+            row = db.execute(
+                "SELECT description FROM profiles WHERE user_id = ?", [user_id]
+            ).fetchone()
+            description = row["description"] if row else ""
+
+            rows = db.execute("""
+                SELECT messages.id, messages.message, messages.created_at,
+                    messages.edited, users.id AS user_id, users.username, users.age
+                FROM messages
+                JOIN users ON messages.sender_id = users.id
+                WHERE messages.sender_id = ?
+                ORDER BY messages.created_at DESC, messages.id DESC
+                LIMIT 20
+            """, [user_id]).fetchall()
+
+        viewer = current_user(request)
+        is_owner = viewer is not None and viewer["id"] == person["id"]
+
+        return render(request, "profile.html", {
+            "person": person,
+            "description": description,
+            "messages": add_readable_times(rows),
+            "is_owner": is_owner,
+        })
+
+    @app.post("/profile/{user_id}")
+    def edit_description(request: Request, user_id: int, description: str = Form("")):
+        viewer = current_user(request)
+
+        if viewer is None or viewer["id"] != user_id:
+            return render(
+                request, "profile.html",
+                {"person": None, "error": "You can only edit your own profile."},
+                status_code=403,
+            )
+
+        with connect(request) as db:
+            db.execute(
+                "INSERT OR REPLACE INTO profiles (user_id, description) VALUES (?, ?)",
+                [user_id, description.strip()],
+            )
+
+        return RedirectResponse(f"/profile/{user_id}", status_code=303)
+
+    def get_own_message(request, message_id):
+        """Return the message if the signed-in member wrote it, otherwise None."""
+        user = current_user(request)
+        if user is None:
+            return None
+        with connect(request) as db:
+            return db.execute(
+                "SELECT id, message FROM messages WHERE id = ? AND sender_id = ?",
+                [message_id, user["id"]],
+            ).fetchone()
+
+    @app.get("/edit_message/{message_id}")
+    def edit_message_form(request: Request, message_id: int):
+        post = get_own_message(request, message_id)
+        if post is None:
+            return render(request, "edit_message.html",
+                          {"error": "You can only edit your own posts."}, status_code=403)
+        return render(request, "edit_message.html", {"post": post})
+
+    @app.post("/edit_message/{message_id}")
+    def edit_message(request: Request, message_id: int, message: str = Form("")):
+        post = get_own_message(request, message_id)
+        if post is None:
+            return render(request, "edit_message.html",
+                          {"error": "You can only edit your own posts."}, status_code=403)
+        if not message.strip():
+            return render(request, "edit_message.html",
+                          {"post": post, "error": "Your message is empty."}, status_code=400)
+
+        with connect(request) as db:
+            db.execute(
+                "UPDATE messages SET message = ?, edited = 1 WHERE id = ?",
+                [message, message_id],
+            )
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/delete_message/{message_id}")
+    def delete_message(request: Request, message_id: int):
+        post = get_own_message(request, message_id)
+        if post is None:
+            return render(request, "edit_message.html",
+                        {"error": "You can only delete your own posts."}, status_code=403)
+
+        with connect(request) as db:
+            db.execute("DELETE FROM messages WHERE id = ?", [message_id])
+        return RedirectResponse("/", status_code=303)
+    
+    # Sign up
     @app.get("/create_user")
     def create_user_form(request: Request):
         return render(request, "create_user.html")
@@ -103,7 +241,7 @@ def create_app(database_path="social.db"):
     ):
         username = username.strip()
 
-        # Check the form. If something is wrong, show the form again with a note.
+        
         error = None
         if not username or not password:
             error = "Please enter a username and a password."
@@ -128,10 +266,10 @@ def create_app(database_path="social.db"):
                 {"error": error, "username": username}, status_code=400,
             )
 
-        # Success: send them to the login page.
+        
         return RedirectResponse("/login?created=1", status_code=303)
 
-    # ---------- Log in ----------
+    # Log in
     @app.get("/login")
     def login_form(request: Request):
         just_created = request.query_params.get("created") == "1"
@@ -143,7 +281,7 @@ def create_app(database_path="social.db"):
         username: str = Form(""),
         password: str = Form(""),
     ):
-        # The ? placeholders keep the form values from being run as SQL.
+        
         with connect(request) as db:
             user = db.execute(
                 "SELECT id FROM users WHERE username = ? AND password = ?",
@@ -162,7 +300,7 @@ def create_app(database_path="social.db"):
         response.set_cookie("session", token, httponly=True, samesite="lax")
         return response
 
-    # ---------- Post a message ----------
+    # Post a message
     @app.get("/create_message")
     def create_message_form(request: Request):
         return render(request, "create_message.html")
@@ -171,7 +309,7 @@ def create_app(database_path="social.db"):
     def create_message(request: Request, message: str = Form("")):
         user = current_user(request)
 
-        # Logged-out visitors can't post.
+        
         if user is None:
             return render(
                 request, "create_message.html",
@@ -191,10 +329,10 @@ def create_app(database_path="social.db"):
                 [user["id"], message],
             )
 
-        # Redirect so refreshing Home doesn't post the message twice.
+        
         return RedirectResponse("/", status_code=303)
 
-    # ---------- Log out ----------
+    # Log out
     @app.get("/logout")
     def logout(request: Request):
         token = request.cookies.get("session")

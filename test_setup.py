@@ -1,4 +1,3 @@
-"""A supplied setup check. Write feature tests of your own for the final project."""
 import sqlite3
 from fastapi.testclient import TestClient
 from app import create_app

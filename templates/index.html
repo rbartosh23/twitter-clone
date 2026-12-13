@@ -8,9 +8,28 @@
 <article data-message-id="{{ message['id'] }}">
     <p>{{ message['message'] }}</p>
     <p>
-      {{ message['username'] }}{% if message['age'] %}, age {{ message['age'] }}{% endif %}
+        <a href="/profile/{{ message['user_id'] }}">{{ message['username'] }}</a>{% if message['age'] %}, age {{ message['age'] }}{% endif %}
     </p>
     <time datetime="{{ message['created_at'] }}">{{ message['readable_time'] }}</time>
+    {% if message['edited'] %}<span>(edited)</span>{% endif %}
+
+    {% if current_user and current_user['id'] == message['user_id'] %}
+    <p>
+      <a href="/edit_message/{{ message['id'] }}">Edit</a>
+      <form action="/delete_message/{{ message['id'] }}" method="post" style="display:inline">
+        <button type="submit">Delete</button>
+      </form>
+    </p>
+    {% endif %}
 </article>
 {% endfor %}
+<nav class="pages">
+  {% if has_previous %}
+    <a href="/?page={{ page - 1 }}">Previous</a>
+  {% endif %}
+  <span>Page {{ page }}</span>
+  {% if has_next %}
+    <a href="/?page={{ page + 1 }}">Next</a>
+  {% endif %}
+</nav>
 {% endblock %}
