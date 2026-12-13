@@ -18,7 +18,8 @@ CREATE TABLE messages (
 INSERT INTO users (username, password, age) VALUES
     ('quail', 'acorn', 19),
     ('wren', 'thistle', 21),
-    ('finch', 'poppy', 18);
+    ('finch', 'poppy', 18),
+    ('roman', 'password', 19);
 
 INSERT INTO messages (sender_id, message, created_at) VALUES
     (2, 'Anyone going to tea at the Ath?', '2026-11-23 12:10:00'),
