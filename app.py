@@ -41,7 +41,7 @@ def create_app(database_path="social.db"):
     sessions = {}
 
     def current_user(request):
-        """Return the signed-in member's row (id, username), or None."""
+        
         token = request.cookies.get("session")
         user_id = sessions.get(token)
         if user_id is None:
@@ -52,7 +52,7 @@ def create_app(database_path="social.db"):
             ).fetchone()
 
     def render(request, name, context=None, status_code=200):
-        """Show a template. Every page gets current_user so the menu can change."""
+        
         if context is None:
             context = {}
         context["current_user"] = current_user(request)
@@ -181,7 +181,7 @@ def create_app(database_path="social.db"):
         return RedirectResponse(f"/profile/{user_id}", status_code=303)
 
     def get_own_message(request, message_id):
-        """Return the message if the signed-in member wrote it, otherwise None."""
+        
         user = current_user(request)
         if user is None:
             return None
